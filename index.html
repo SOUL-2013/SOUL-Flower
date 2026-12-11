@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOUL Flower — Zero-Image GLSL &amp; Three.js Botanical Studio</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --theme-a: #120614;
+      --theme-b: #3b0d2e;
+      --theme-glow: rgba(244, 114, 182, 0.28);
+      --text: #faf5f8;
+      --muted: rgba(250, 245, 248, 0.68);
+      --border: rgba(250, 245, 248, 0.16);
+      --accent: #f9a8d4;
+      --font-serif: Georgia, 'Times New Roman', serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      background: var(--theme-a);
+    }
+
+    /* Atmospheric Per-Flower Theme Backdrop */
+    .theme-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 72% 48%, var(--theme-b) 0%, var(--theme-a) 68%);
+      transition: background 0.7s ease;
+    }
+
+    /* Fullscreen Three.js Canvas */
+    #flower-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Shell */
+    .shell {
+      position: relative;
+      z-index: 2;
+      max-width: 1320px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 18px 28px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* Minimal Editorial Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 0.84rem;
+    }
+
+    .brand {
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .petal-telemetry {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .nav-link {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 4px 2px;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.18s ease, border-color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .nav-link:hover,
+    .nav-link.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+
+    /* Views */
+    .view {
+      display: none;
+      flex: 1;
+    }
+
+    .view.active {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Showcase Editorial Layout (Matches Screenshot) */
+    .showcase-stage {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4vh 0 2vh 28px;
+      min-height: calc(100vh - 90px);
+    }
+
+    /* Left-Edge Vertical Dot Rail */
+    .dot-rail {
+      position: fixed;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .rail-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(250, 245, 248, 0.45);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      padding: 0;
+    }
+
+    .rail-dot:hover {
+      border-color: var(--text);
+      transform: scale(1.25);
+    }
+
+    .rail-dot.active {
+      background: var(--text);
+      border-color: var(--text);
+      transform: scale(1.3);
+      box-shadow: 0 0 10px var(--theme-glow);
+    }
+
+    /* Giant Editorial Serif Title on Upper-Left */
+    .hero-title-wrap {
+      max-width: 56%;
+      padding-top: 4vh;
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(3.4rem, 8.6vw, 7.6rem);
+      font-weight: 700;
+      line-height: 0.94;
+      letter-spacing: -0.03em;
+      color: var(--text);
+      text-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.25s ease;
+    }
+
+    /* Bottom-Left Editorial Copy & Controls */
+    .bottom-left {
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 12px;
+    }
+
+    .botanical-def {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: clamp(1.15rem, 2vw, 1.5rem);
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .botanical-sub {
+      font-size: 0.86rem;
+      color: var(--muted);
+      max-width: 40ch;
+    }
+
+    .quick-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .pill-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .pill-btn:hover {
+      color: var(--text);
+      border-color: var(--text);
+    }
+
+    .pill-btn.active {
+      background: var(--text);
+      color: var(--theme-a);
+      border-color: var(--text);
+    }
+
+    .scroll-cue {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .scroll-cue-line {
+      width: 24px;
+      height: 1px;
+      background: var(--muted);
+    }
+
+    /* Glass Panels for Bouquet Builder & Shader Lab */
+    .glass {
+      background: rgba(16, 10, 22, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .bouquet-layout,
+    .lab-layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 24px;
+      align-items: start;
+      margin-top: 24px;
+    }
+
+    .panel {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .stem-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 230px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .stem-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+
+    .qty-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qty-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .ribbon-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .ribbon-swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .ribbon-swatch.active {
+      border-color: #ffffff;
+      transform: scale(1.14);
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .form-field label {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .form-field input,
+    .form-field textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.86rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .btn-primary {
+      background: var(--text);
+      color: var(--theme-a);
+      border-color: transparent;
+    }
+
+    .note-preview-wrap {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 20px;
+    }
+
+    .note-card {
+      width: min(330px, 100%);
+      padding: 22px;
+      border-radius: 16px;
+      background: rgba(255, 249, 252, 0.94);
+      color: #1f1424;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .slider-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    pre.code-box {
+      padding: 18px;
+      border-radius: 16px;
+      background: rgba(12, 8, 18, 0.85);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.5;
+      color: #fbcfe8;
+      overflow-x: auto;
+      white-space: pre;
+      max-height: 68vh;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 60;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(20, 12, 26, 0.92);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 0.82rem;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .topbar {
+        flex-wrap: wrap;
+      }
+      .hero-title-wrap {
+        max-width: 100%;
+      }
+      .showcase-stage {
+        padding-left: 22px;
+      }
+      .bouquet-layout,
+      .lab-layout {
+        grid-template-columns: 1fr;
+      }
+      .note-preview-wrap {
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="theme-backdrop" aria-hidden="true"></div>
+  <canvas id="flower-canvas" aria-label="Interactive 3D Procedural Flower Canvas"></canvas>
+
+  <!-- Left Vertical Flower Indicator -->
+  <div class="dot-rail interactive" id="dot-rail" aria-label="Flower Navigation Dots"></div>
+
+  <div class="shell">
+    <!-- Minimal Editorial Top Bar -->
+    <header class="topbar interactive">
+      <div class="brand">SOUL Flower</div>
+      <div class="petal-telemetry" id="petal-telemetry">0 petals on screen, 0 images</div>
+      <nav class="nav-links" aria-label="Views">
+        <button type="button" class="nav-link active" data-view="showcase">Flowers</button>
+        <button type="button" class="nav-link" data-view="bouquet" id="nav-bouquet">My bouquet (7)</button>
+        <button type="button" class="nav-link" data-view="lab">Shader Lab</button>
+        <button type="button" class="nav-link" id="bouquet-mode-btn">Bouquet Mode: Off</button>
+        <button type="button" class="nav-link" id="garden-burst-btn">3,000+ Petals</button>
+        <button type="button" class="nav-link" id="sound-toggle">Sound off</button>
+      </nav>
+    </header>
+
+    <!-- VIEW 1: HERO EDITORIAL SHOWCASE (Matches Screenshot) -->
+    <section id="view-showcase" class="view active">
+      <div class="showcase-stage">
+        <div class="hero-title-wrap">
+          <h1 class="hero-title" id="hero-title">Dahlia</h1>
+        </div>
+
+        <div class="bottom-left interactive">
+          <p class="botanical-def" id="botanical-def">
+            <em>noun.</em> Geometric Fibonacci bloom.
+          </p>
+          <p class="botanical-sub" id="botanical-sub">
+            Drawn live in your browser one petal at a time. There isn't a single image on this page.
+          </p>
+          <div class="quick-pills" id="quick-pills"></div>
+          <div class="scroll-cue">
+            <span class="scroll-cue-line"></span>
+            <span id="scroll-cue-text">Scroll to switch flowers &bull; Press &amp; hold to close</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: MY BOUQUET BUILDER -->
+    <section id="view-bouquet" class="view">
+      <div class="bouquet-layout">
+        <div class="glass panel interactive">
+          <h2 style="font-family:var(--font-serif); font-size:1.7rem;">Same-Flower Bouquet</h2>
+          <p style="font-size:0.82rem; color:var(--muted);">
+            Choose one flower for a unified bouquet, or adjust stem count and ribbon below.
+          </p>
+
+          <div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Stems (Live 3D Update)</div>
+            <div class="stem-list" id="stem-list"></div>
+          </div>
+
+          <div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Ribbon Color</div>
+            <div class="ribbon-grid" id="ribbon-grid"></div>
+          </div>
+
+          <div class="form-field">
+            <label for="card-to">Recipient</label>
+            <input id="card-to" type="text" value="Dear Friend" />
+          </div>
+          <div class="form-field">
+            <label for="card-msg">Note Card Message</label>
+            <textarea id="card-msg" rows="2">Wishing you a bright day full of procedural blooms.</textarea>
+          </div>
+          <div class="form-field">
+            <label for="card-from">Signed By</label>
+            <input id="card-from" type="text" value="Soumadip Biswas — SOUL Flower" />
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="scatter-bouquet-btn">Blow Apart &amp; Rebind</button>
+            <button type="button" class="btn" id="copy-note-btn">Copy Note</button>
+          </div>
+        </div>
+
+        <div class="note-preview-wrap">
+          <div class="note-card interactive">
+            <div style="font-family:var(--font-mono); font-size:0.68rem; letter-spacing:0.1em; text-transform:uppercase; color:#9d174d; margin-bottom:10px; font-weight:700;">SOUL Flower // Note Card</div>
+            <div style="font-size:0.84rem; font-weight:700; margin-bottom:6px;" id="preview-to">To: Dear Friend</div>
+            <p style="font-size:0.95rem; font-style:italic; margin-bottom:14px;" id="preview-msg">Wishing you a bright day full of procedural blooms.</p>
+            <div style="font-size:0.82rem; font-weight:700; text-align:right;" id="preview-from">&mdash; Soumadip Biswas — SOUL Flower</div>
+            <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(31,20,42,0.14); font-size:0.74rem; color:#6b4c6e;" id="preview-stems"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SHADER LAB -->
+    <section id="view-lab" class="view">
+      <div class="lab-layout">
+        <div class="glass panel interactive">
+          <h2 style="font-family:var(--font-serif); font-size:1.6rem;">GLSL Shader Lab</h2>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <label for="open-slider">Bloom Openness (uOpen)</label>
+              <span id="open-val">0.92</span>
+            </div>
+            <input id="open-slider" type="range" min="0.05" max="1.25" step="0.02" value="0.92" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <label for="wind-slider">Wind Breeze (uWind)</label>
+              <span id="wind-val">1.00</span>
+            </div>
+            <input id="wind-slider" type="range" min="0.0" max="2.5" step="0.05" value="1.0" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <label for="glow-slider">Subsurface Glow</label>
+              <span id="glow-val">0.75</span>
+            </div>
+            <input id="glow-slider" type="range" min="0.1" max="1.4" step="0.05" value="0.75" />
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="trigger-blow-btn">Trigger Blow-Apart</button>
+            <button type="button" class="btn" id="copy-shader-btn">Copy GLSL</button>
+          </div>
+        </div>
+
+        <pre class="code-box interactive" id="glsl-code-display"></pre>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. Flower Species & Distinct Atmospheric Themes
+      // =========================================================
+      var SPECIES = [
+        {
+          id: 'dahlia', name: 'Dahlia', sub: 'Geometric Fibonacci bloom.',
+          desc: 'Dense concentric petals sculpted in your browser—not a single image on this page.',
+          petals: 168, layers: 10, len: 1.55, wid: 0.56, cup: 0.34,
+          cIn: '#be185d', cOut: '#fde68a', center: '#f59e0b', centerR: 0.2, mode: 'spiral',
+          themeA: '#130614', themeB: '#3d0e2f', accent: '#f9a8d4'
+        },
+        {
+          id: 'rose', name: 'Rose', sub: 'Rosa / Gulab.',
+          desc: 'Tightly layered crimson-to-blush spiral petals sculpted with GLSL subsurface glow.',
+          petals: 84, layers: 7, len: 1.4, wid: 1.05, cup: 0.65,
+          cIn: '#881337', cOut: '#fb7185', center: '#fbbf24', centerR: 0.16, mode: 'spiral',
+          themeA: '#16060b', themeB: '#4a0d20', accent: '#fda4af'
+        },
+        {
+          id: 'peony', name: 'Peony', sub: 'Soft ruffled silk.',
+          desc: 'Billowing pastel rose and cream petals arranged in lush concentric whorls.',
+          petals: 108, layers: 7, len: 1.5, wid: 1.15, cup: 0.72,
+          cIn: '#9d174d', cOut: '#fbcfe8', center: '#fde047', centerR: 0.2, mode: 'spiral',
+          themeA: '#190814', themeB: '#4c183c', accent: '#f9a8d4'
+        },
+        {
+          id: 'sunflower', name: 'Sunflower', sub: 'Surajmukhi.',
+          desc: 'Radiant golden ray florets circling a deep Fibonacci seed disc.',
+          petals: 96, layers: 3, len: 1.65, wid: 0.44, cup: 0.12,
+          cIn: '#b45309', cOut: '#facc15', center: '#29170b', centerR: 0.62, mode: 'daisy',
+          themeA: '#140e04', themeB: '#3d2807', accent: '#fde047'
+        },
+        {
+          id: 'daisy', name: 'Daisy', sub: 'Bellis perennis.',
+          desc: 'Crisp white-and-blush ray petals surrounding a sunny golden dome.',
+          petals: 72, layers: 3, len: 1.3, wid: 0.34, cup: 0.14,
+          cIn: '#f472b6', cOut: '#ffffff', center: '#facc15', centerR: 0.34, mode: 'daisy',
+          themeA: '#06150e', themeB: '#113825', accent: '#6ee7b7'
+        },
+        {
+          id: 'gerbera', name: 'Gerbera Daisy', sub: 'Gerbera jamesonii.',
+          desc: 'Vibrant double-tiered coral-orange petals around a dark-rimmed disc.',
+          petals: 104, layers: 4, len: 1.6, wid: 0.38, cup: 0.16,
+          cIn: '#dc2626', cOut: '#fb923c', center: '#3b1c0a', centerR: 0.38, mode: 'daisy',
+          themeA: '#1a0905', themeB: '#4d190b', accent: '#fdba74'
+        },
+        {
+          id: 'gazania', name: 'Gazania rigens', sub: 'Treasure Flower.',
+          desc: 'Fiery amber-gold petals with dark eye-zone markings that fold closed on hold.',
+          petals: 60, layers: 2, len: 1.55, wid: 0.52, cup: 0.18,
+          cIn: '#451a03', cOut: '#fbbf24', center: '#b45309', centerR: 0.36, mode: 'daisy',
+          themeA: '#170d04', themeB: '#472808', accent: '#fcd34d'
+        },
+        {
+          id: 'lotus', name: 'Sacred Lotus', sub: 'Kamal / Padma.',
+          desc: 'Broad, serene petals rising in luminous pink tiers around a golden receptacle.',
+          petals: 54, layers: 4, len: 1.65, wid: 0.88, cup: 0.55,
+          cIn: '#fdf2f8', cOut: '#f472b6', center: '#fde047', centerR: 0.34, mode: 'spiral',
+          themeA: '#051418', themeB: '#0c3a45', accent: '#67e8f9'
+        },
+        {
+          id: 'tulip', name: 'Tulip', sub: 'Cupped architectural bloom.',
+          desc: 'Deeply cupped crimson-rose petals sculpted cleanly from math.',
+          petals: 16, layers: 2, len: 1.55, wid: 1.15, cup: 0.88,
+          cIn: '#9f1239', cOut: '#fb7185', center: '#fde047', centerR: 0.14, mode: 'cup',
+          themeA: '#17060b', themeB: '#461022', accent: '#fda4af'
+        },
+        {
+          id: 'lily', name: 'Lily', sub: 'Starry trumpet.',
+          desc: 'Sweeping recurved star petals glowing from warm ivory to magenta tips.',
+          petals: 14, layers: 2, len: 1.85, wid: 0.72, cup: 0.25,
+          cIn: '#fef08a', cOut: '#f472b6', center: '#ea580c', centerR: 0.14, mode: 'cup',
+          themeA: '#150719', themeB: '#3c1347', accent: '#f0abfc'
+        },
+        {
+          id: 'lavender', name: 'Lavender', sub: 'Whorled violet spire.',
+          desc: 'Tiered violet florets arranged along an upright botanical spike.',
+          petals: 96, layers: 11, len: 0.62, wid: 0.44, cup: 0.4,
+          cIn: '#4c1d95', cOut: '#c084fc', center: '#6d28d9', centerR: 0.08, mode: 'spike',
+          themeA: '#0c071a', themeB: '#281652', accent: '#d8b4fe'
+        }
+      ];
+
+      var RIBBONS = [
+        { name: 'Crimson Silk', hex: '#e11d48' },
+        { name: 'Gold Zari', hex: '#f59e0b' },
+        { name: 'Sage Velvet', hex: '#10b981' },
+        { name: 'Midnight Indigo', hex: '#4f46e5' },
+        { name: 'Ivory Pearl', hex: '#f8fafc' },
+        { name: 'Lavender Mist', hex: '#c084fc' }
+      ];
+
+      // =========================================================
+      // 2. State
+      // =========================================================
+      var state = {
+        view: 'showcase',
+        activeSpeciesId: 'dahlia',
+        bouquetMode: false,
+        gardenBurst: false,
+        holding: false,
+        holdVal: 0,
+        openTarget: 0.92,
+        manualOpen: null,
+        windStrength: 1.0,
+        glowStrength: 0.75,
+        scatter: 0,
+        scatterTarget: 0,
+        soundEnabled: false,
+        bouquetSpeciesId: 'dahlia',
+        bouquetCount: 7,
+        ribbonColor: RIBBONS[0].hex,
+        activePetalCount: 0
+      };
+
+      // =========================================================
+      // 3. Procedural Web Audio Synthesizer
+      // =========================================================
+      var audioCtx = null;
+      var PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+
+      function ensureAudio() {
+        if (!state.soundEnabled) return null;
+        if (!audioCtx) {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      }
+
+      function playChime(index, duration) {
+        var ctx = ensureAudio();
+        if (!ctx) return;
+        var now = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(PENTATONIC[index % PENTATONIC.length], now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.075, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + (duration || 0.7));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + (duration || 0.7));
+      }
+
+      function playWindBurst() {
+        var ctx = ensureAudio();
+        if (!ctx) return;
+        var now = ctx.currentTime;
+        var bufSize = ctx.sampleRate * 0.45;
+        var buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        var data = buffer.getChannelData(0);
+        for (var i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufSize) * Math.PI);
+        }
+        var noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+        var filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(420, now);
+        filter.frequency.exponentialRampToValueAtTime(1400, now + 0.22);
+        filter.Q.value = 1.6;
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start(now);
+      }
+
+      // =========================================================
+      // 4. Custom GLSL Shaders (Flowers + Drifting Loose Petals)
+      // =========================================================
+      var VERTEX_GLSL = [
+        'attribute vec3 aOffset;',
+        'attribute vec4 aQuat;',
+        'attribute vec3 aScale;',
+        'attribute vec3 aColorIn;',
+        'attribute vec3 aColorOut;',
+        'attribute float aSeed;',
+        'attribute float aLayer;',
+        '',
+        'uniform float uTime;',
+        'uniform float uOpen;',
+        'uniform float uWind;',
+        'uniform float uScatter;',
+        '',
+        'varying vec2 vUv;',
+        'varying vec3 vColorIn;',
+        'varying vec3 vColorOut;',
+        'varying float vSeed;',
+        '',
+        'vec3 rotateQuat(vec3 v, vec4 q) {',
+        '  return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);',
+        '}',
+        '',
+        'void main() {',
+        '  vUv = uv;',
+        '  vColorIn = aColorIn;',
+        '  vColorOut = aColorOut;',
+        '  vSeed = aSeed;',
+        '',
+        '  vec3 p = position;',
+        '  float taper = sin(uv.y * 3.14159265);',
+        '  p.x *= mix(0.24, 1.0, pow(taper, 0.55)) * aScale.x;',
+        '  p.y = uv.y * aScale.y;',
+        '  p.z += (p.x * p.x) * 0.25 * aScale.z;',
+        '  p.z -= pow(uv.y, 1.8) * 0.28 * aScale.z;',
+        '',
+        '  float openAngle = mix(-0.42, 0.88, clamp(uOpen, 0.0, 1.25)) * (0.4 + 0.6 * aLayer);',
+        '  float s = sin(openAngle);',
+        '  float c = cos(openAngle);',
+        '  p.yz = mat2(c, -s, s, c) * p.yz;',
+        '',
+        '  float sway = sin(uTime * 1.5 + aSeed * 12.0 + uv.y * 2.5) * 0.06 * uWind * uv.y;',
+        '  p.x += sway;',
+        '  p.z += cos(uTime * 1.2 + aSeed * 9.0) * 0.04 * uWind * uv.y;',
+        '',
+        '  vec3 worldPos = rotateQuat(p, aQuat) + aOffset;',
+        '',
+        '  if (uScatter > 0.001) {',
+        '    float ang = aSeed * 6.2831853 + uScatter * 4.0;',
+        '    vec3 burst = vec3(cos(ang), sin(aSeed * 19.3) * 0.8 + 0.2, sin(ang));',
+        '    worldPos += burst * uScatter * (3.8 + aLayer * 2.5);',
+        '  }',
+        '',
+        '  gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);',
+        '}'
+      ].join('\n');
+
+      var FRAGMENT_GLSL = [
+        'precision highp float;',
+        'uniform float uGlow;',
+        'varying vec2 vUv;',
+        'varying vec3 vColorIn;',
+        'varying vec3 vColorOut;',
+        'varying float vSeed;',
+        '',
+        'void main() {',
+        '  vec3 baseCol = mix(vColorIn, vColorOut, smoothstep(0.05, 0.92, vUv.y));',
+        '  float vein = sin(vUv.x * 26.0 + vUv.y * 4.0) * 0.5 + 0.5;',
+        '  baseCol *= mix(0.92, 1.06, vein * (1.0 - vUv.y * 0.5));',
+        '  float edge = 1.0 - abs(vUv.x - 0.5) * 2.0;',
+        '  float rim = pow(1.0 - edge, 2.2) * 0.32 * uGlow;',
+        '  vec3 finalCol = baseCol + vColorOut * rim + vec3(0.04) * uGlow * vUv.y;',
+        '  gl_FragColor = vec4(finalCol, 1.0);',
+        '}'
+      ].join('\n');
+
+      // =========================================================
+      // 5. Three.js Scene: Right-Aligned Hero Flower + Floating Petals
+      // =========================================================
+      var canvas = document.getElementById('flower-canvas');
+      var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      var scene = new THREE.Scene();
+      var camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+      // Camera aimed slightly left so the 3D flower sits boldly on the right half (like the screenshot)
+      camera.position.set(-1.15, 1.15, 5.25);
+      camera.lookAt(-1.15, 0.15, 0);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+      var dirLight = new THREE.DirectionalLight(0xffe4f2, 1.0);
+      dirLight.position.set(3, 6, 4);
+      scene.add(dirLight);
+
+      var flowerGroup = new THREE.Group();
+      // Tilt flower face toward the viewer like the screenshot
+      flowerGroup.rotation.x = 1.08;
+      flowerGroup.rotation.z = -0.28;
+      scene.add(flowerGroup);
+
+      var floatingGroup = new THREE.Group();
+      scene.add(floatingGroup);
+
+      var shaderUniforms = {
+        uTime: { value: 0 },
+        uOpen: { value: 0.92 },
+        uWind: { value: 1.0 },
+        uScatter: { value: 0.0 },
+        uGlow: { value: 0.75 }
+      };
+
+      var petalMaterial = new THREE.ShaderMaterial({
+        vertexShader: VERTEX_GLSL,
+        fragmentShader: FRAGMENT_GLSL,
+        uniforms: shaderUniforms,
+        side: THREE.DoubleSide
+      });
+
+      var basePlane = new THREE.PlaneGeometry(1, 1, 5, 10);
+
+      function clearGroup(grp) {
+        while (grp.children.length > 0) {
+          var child = grp.children[0];
+          grp.remove(child);
+          if (child.geometry && child.geometry !== basePlane) child.geometry.dispose();
+        }
+      }
+
+      var floatingPetals = [];
+
+      function buildFloatingPetals(sp) {
+        clearGroup(floatingGroup);
+        floatingPetals = [];
+        var cIn = new THREE.Color(sp.cIn);
+        var cOut = new THREE.Color(sp.cOut);
+        var count = 24;
+
+        var petalShape = new THREE.Shape();
+        petalShape.moveTo(0, 0);
+        petalShape.quadraticCurveTo(0.09, 0.10, 0.05, 0.22);
+        petalShape.quadraticCurveTo(0, 0.28, -0.05, 0.22);
+        petalShape.quadraticCurveTo(-0.09, 0.10, 0, 0);
+        var sharedPetalGeo = new THREE.ShapeGeometry(petalShape, 6);
+
+        for (var i = 0; i < count; i++) {
+          var mat = new THREE.MeshBasicMaterial({
+            color: cIn.clone().lerp(cOut, 0.4 + Math.random() * 0.6),
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.72
+          });
+          var mesh = new THREE.Mesh(sharedPetalGeo, mat);
+          mesh.position.set(
+            (Math.random() - 0.5) * 9 - 0.5,
+            (Math.random() - 0.5) * 5,
+            (Math.random() - 0.5) * 4 - 0.5
+          );
+          mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+          floatingGroup.add(mesh);
+          floatingPetals.push({
+            mesh: mesh,
+            speedY: 0.18 + Math.random() * 0.25,
+            speedX: (Math.random() - 0.5) * 0.18,
+            rotSpeed: (Math.random() - 0.5) * 0.9
+          });
+        }
+      }
+
+      function buildFlowersFromList(flowerEntries, includeRibbon) {
+        clearGroup(flowerGroup);
+
+        var totalPetals = 0;
+        flowerEntries.forEach(function (entry) {
+          totalPetals += entry.species.petals;
+        });
+
+        state.activePetalCount = totalPetals;
+        document.getElementById('petal-telemetry').textContent =
+          totalPetals.toLocaleString() + ' petals on screen, 0 images';
+
+        var offsets = new Float32Array(totalPetals * 3);
+        var quats = new Float32Array(totalPetals * 4);
+        var scales = new Float32Array(totalPetals * 3);
+        var colorsIn = new Float32Array(totalPetals * 3);
+        var colorsOut = new Float32Array(totalPetals * 3);
+        var seeds = new Float32Array(totalPetals);
+        var layers = new Float32Array(totalPetals);
+
+        var idx = 0;
+        var dummyEuler = new THREE.Euler();
+        var dummyQuat = new THREE.Quaternion();
+        var stemMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.7 });
+
+        flowerEntries.forEach(function (entry) {
+          var sp = entry.species;
+          var pos = entry.pos;
+          var headScale = entry.scale || 1.0;
+
+          if (includeRibbon || flowerEntries.length > 1) {
+            var baseAnchor = new THREE.Vector3(0, -2.05, 0);
+            var stemVec = new THREE.Vector3().subVectors(pos, baseAnchor);
+            var stemHeight = stemVec.length();
+            var stemGeo = new THREE.CylinderGeometry(0.028 * headScale, 0.036 * headScale, stemHeight, 8);
+            var stemMesh = new THREE.Mesh(stemGeo, stemMat);
+            stemMesh.position.copy(baseAnchor).addScaledVector(stemVec, 0.5);
+            stemMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stemVec.clone().normalize());
+            flowerGroup.add(stemMesh);
+          }
+
+          var centerGeo = new THREE.SphereGeometry(sp.centerR * headScale, 16, 12);
+          centerGeo.scale(1, 0.45, 1);
+          var centerMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(sp.center),
+            roughness: 0.65
+          });
+          var centerMesh = new THREE.Mesh(centerGeo, centerMat);
+          centerMesh.position.set(pos.x, pos.y + 0.04 * headScale, pos.z);
+          flowerGroup.add(centerMesh);
+
+          var cIn = new THREE.Color(sp.cIn);
+          var cOut = new THREE.Color(sp.cOut);
+
+          for (var i = 0; i < sp.petals; i++) {
+            var t = i / Math.max(sp.petals - 1, 1);
+            var goldenAngle = i * 2.3999632;
+            var layerNorm = Math.floor(t * sp.layers) / Math.max(sp.layers - 1, 1);
+            var radius = sp.centerR * 0.75 * headScale + t * 0.28 * headScale;
+
+            var px = pos.x + Math.cos(goldenAngle) * radius;
+            var pz = pos.z + Math.sin(goldenAngle) * radius;
+            var py = pos.y;
+
+            if (sp.mode === 'spike') {
+              py = pos.y - 0.8 + t * 1.3;
+              radius = 0.08 * headScale;
+              px = pos.x + Math.cos(goldenAngle) * radius;
+              pz = pos.z + Math.sin(goldenAngle) * radius;
+            }
+
+            offsets[idx * 3 + 0] = px;
+            offsets[idx * 3 + 1] = py;
+            offsets[idx * 3 + 2] = pz;
+
+            var tiltOut = sp.mode === 'daisy' ? 1.15 : (sp.mode === 'cup' ? 0.52 : 0.35 + layerNorm * 0.75);
+            dummyEuler.set(tiltOut + (entry.tiltX || 0), -goldenAngle + Math.PI * 0.5, entry.tiltZ || 0, 'YXZ');
+            dummyQuat.setFromEuler(dummyEuler);
+
+            quats[idx * 4 + 0] = dummyQuat.x;
+            quats[idx * 4 + 1] = dummyQuat.y;
+            quats[idx * 4 + 2] = dummyQuat.z;
+            quats[idx * 4 + 3] = dummyQuat.w;
+
+            var sFactor = (0.65 + 0.45 * layerNorm) * headScale;
+            scales[idx * 3 + 0] = sp.wid * sFactor;
+            scales[idx * 3 + 1] = sp.len * sFactor;
+            scales[idx * 3 + 2] = sp.cup;
+
+            colorsIn[idx * 3 + 0] = cIn.r;
+            colorsIn[idx * 3 + 1] = cIn.g;
+            colorsIn[idx * 3 + 2] = cIn.b;
+
+            colorsOut[idx * 3 + 0] = cOut.r;
+            colorsOut[idx * 3 + 1] = cOut.g;
+            colorsOut[idx * 3 + 2] = cOut.b;
+
+            seeds[idx] = (idx * 0.6180339) % 1;
+            layers[idx] = layerNorm;
+            idx++;
+          }
+        });
+
+        if (includeRibbon) {
+          var wrapMat = new THREE.MeshStandardMaterial({
+            color: 0xf5ebe0,
+            roughness: 0.8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.88
+          });
+          var wrapCone = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.22, 0.22, 1.9, 32, 1, true),
+            wrapMat
+          );
+          wrapCone.position.set(0, -0.88, 0);
+          flowerGroup.add(wrapCone);
+
+          var ribMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(state.ribbonColor),
+            roughness: 0.35,
+            metalness: 0.12
+          });
+          var band = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 12, 32), ribMat);
+          band.rotation.x = Math.PI * 0.5;
+          band.position.set(0, -1.4, 0);
+          flowerGroup.add(band);
+        }
+
+        var instGeo = new THREE.InstancedBufferGeometry();
+        instGeo.index = basePlane.index;
+        instGeo.attributes.position = basePlane.attributes.position;
+        instGeo.attributes.uv = basePlane.attributes.uv;
+        instGeo.maxInstancedCount = totalPetals;
+
+        instGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+        instGeo.setAttribute('aQuat', new THREE.InstancedBufferAttribute(quats, 4));
+        instGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 3));
+        instGeo.setAttribute('aColorIn', new THREE.InstancedBufferAttribute(colorsIn, 3));
+        instGeo.setAttribute('aColorOut', new THREE.InstancedBufferAttribute(colorsOut, 3));
+        instGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+        instGeo.setAttribute('aLayer', new THREE.InstancedBufferAttribute(layers, 1));
+
+        var instMesh = new THREE.Mesh(instGeo, petalMaterial);
+        instMesh.frustumCulled = false;
+        flowerGroup.add(instMesh);
+      }
+
+      function rebuildSceneForState() {
+        var entries = [];
+        var active = SPECIES.find(function (s) { return s.id === state.activeSpeciesId; }) || SPECIES[0];
+        buildFloatingPetals(active);
+
+        if (state.gardenBurst) {
+          var targetPetals = 3100;
+          var count = 0;
+          var ring = 0;
+          while (count < targetPetals) {
+            var sp = SPECIES[ring % SPECIES.length];
+            var ang = ring * 2.3999632;
+            var r = 0.65 * Math.sqrt(ring + 1);
+            entries.push({
+              species: sp,
+              pos: new THREE.Vector3(Math.cos(ang) * r, -0.3 + (ring % 3) * 0.22, Math.sin(ang) * r),
+              scale: 0.48,
+              tiltX: Math.sin(ring) * 0.12,
+              tiltZ: Math.cos(ring) * 0.12
+            });
+            count += sp.petals;
+            ring++;
+          }
+          buildFlowersFromList(entries, false);
+          return;
+        }
+
+        // Same-Flower Bouquet (either in Bouquet tab or when Bouquet Mode is toggled On)
+        if (state.view === 'bouquet' || state.bouquetMode) {
+          var bSp = state.view === 'bouquet'
+            ? (SPECIES.find(function (s) { return s.id === state.bouquetSpeciesId; }) || active)
+            : active;
+          var norm = 1.42 / Math.max(bSp.len, 1.2);
+          var n = state.view === 'bouquet' ? state.bouquetCount : 7;
+          for (var k = 0; k < n; k++) {
+            var isCenter = k === 0;
+            var angle = k * 2.3999632;
+            var rad = isCenter ? 0 : 0.48 + (k % 2) * 0.22;
+            entries.push({
+              species: bSp,
+              pos: new THREE.Vector3(
+                Math.cos(angle) * rad,
+                isCenter ? 0.5 : 0.22 - (k % 3) * 0.1,
+                Math.sin(angle) * rad
+              ),
+              scale: (isCenter ? 0.56 : 0.46) * norm,
+              tiltX: isCenter ? 0 : Math.sin(angle) * 0.24,
+              tiltZ: isCenter ? 0 : -Math.cos(angle) * 0.24
+            });
+          }
+          buildFlowersFromList(entries, true);
+          return;
+        }
+
+        // Hero Single Specimen (Matches Screenshot: big, lush flower on the right!)
+        var heroScale = 1.45 / Math.max(active.len, 1.2);
+        entries.push({
+          species: active,
+          pos: new THREE.Vector3(0, 0.1, 0),
+          scale: 1.38 * heroScale,
+          tiltX: 0,
+          tiltZ: 0
+        });
+        buildFlowersFromList(entries, false);
+      }
+
+      // =========================================================
+      // 6. Per-Flower Themes, Dot Rail & UI Wiring
+      // =========================================================
+      function applyThemeForSpecies(sp) {
+        var root = document.documentElement;
+        root.style.setProperty('--theme-a', sp.themeA);
+        root.style.setProperty('--theme-b', sp.themeB);
+        root.style.setProperty('--accent', sp.accent);
+      }
+
+      var toastEl = document.getElementById('toast');
+      var toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+      }
+
+      function renderNavDotsAndPills() {
+        var rail = document.getElementById('dot-rail');
+        var pills = document.getElementById('quick-pills');
+        rail.innerHTML = SPECIES.map(function (sp) {
+          var cls = sp.id === state.activeSpeciesId ? 'rail-dot active' : 'rail-dot';
+          return '<button type="button" class="' + cls + '" data-species="' + sp.id + '" title="' + sp.name + '"></button>';
+        }).join('');
+        pills.innerHTML = SPECIES.map(function (sp) {
+          var cls = sp.id === state.activeSpeciesId ? 'pill-btn active' : 'pill-btn';
+          return '<button type="button" class="' + cls + '" data-species="' + sp.id + '">' + sp.name + '</button>';
+        }).join('');
+      }
+
+      function updateEditorialText() {
+        var sp = SPECIES.find(function (s) { return s.id === state.activeSpeciesId; }) || SPECIES[0];
+        document.getElementById('hero-title').textContent = sp.name;
+        document.getElementById('botanical-def').innerHTML = '<em>noun.</em> ' + sp.sub;
+        document.getElementById('botanical-sub').textContent = sp.desc;
+        applyThemeForSpecies(sp);
+      }
+
+      function selectSpecies(speciesId, withBurst) {
+        if (state.activeSpeciesId === speciesId && !state.gardenBurst) return;
+        state.gardenBurst = false;
+        document.getElementById('garden-burst-btn').textContent = '3,000+ Petals';
+        state.activeSpeciesId = speciesId;
+        state.bouquetSpeciesId = speciesId;
+        renderNavDotsAndPills();
+        updateEditorialText();
+        renderBouquetControls();
+        var spIndex = SPECIES.findIndex(function (s) { return s.id === speciesId; });
+        playChime(spIndex, 0.7);
+        if (withBurst) {
+          triggerBlowApart(rebuildSceneForState);
+        } else {
+          rebuildSceneForState();
+        }
+      }
+
+      function stepSpecies(direction) {
+        var idx = SPECIES.findIndex(function (s) { return s.id === state.activeSpeciesId; });
+        var nextIdx = (idx + direction + SPECIES.length) % SPECIES.length;
+        selectSpecies(SPECIES[nextIdx].id, true);
+      }
+
+      function renderBouquetControls() {
+        var list = document.getElementById('stem-list');
+        list.innerHTML = SPECIES.map(function (sp) {
+          var isSel = sp.id === state.bouquetSpeciesId;
+          return (
+            '<div class="stem-row">' +
+              '<span><strong>' + sp.name + '</strong></span>' +
+              '<button type="button" class="pill-btn' + (isSel ? ' active' : '') + '" data-pick-bouquet="' + sp.id + '">' +
+                (isSel ? 'Selected (' + state.bouquetCount + ' stems)' : 'Select') +
+              '</button>' +
+            '</div>'
+          );
+        }).join('');
+
+        var bSp = SPECIES.find(function (s) { return s.id === state.bouquetSpeciesId; }) || SPECIES[0];
+        document.getElementById('nav-bouquet').textContent = 'My bouquet (' + state.bouquetCount + ')';
+        document.getElementById('preview-stems').textContent =
+          'Bouquet: ' + state.bouquetCount + 'x ' + bSp.name + ' (Same-Flower Wrap)';
+      }
+
+      function renderRibbonGrid() {
+        var grid = document.getElementById('ribbon-grid');
+        grid.innerHTML = RIBBONS.map(function (r) {
+          var cls = r.hex === state.ribbonColor ? 'ribbon-swatch active' : 'ribbon-swatch';
+          return '<button type="button" class="' + cls + '" data-ribbon="' + r.hex + '" title="' + r.name + '" style="background:' + r.hex + ';"></button>';
+        }).join('');
+      }
+
+      function triggerBlowApart(onMidpoint) {
+        state.scatterTarget = 1.0;
+        playWindBurst();
+        setTimeout(function () {
+          if (onMidpoint) onMidpoint();
+          state.scatterTarget = 0.0;
+        }, 260);
+      }
+
+      function switchView(viewName) {
+        if (state.view === viewName) return;
+        state.view = viewName;
+        state.gardenBurst = false;
+        document.getElementById('garden-burst-btn').textContent = '3,000+ Petals';
+
+        document.querySelectorAll('.nav-link[data-view]').forEach(function (tab) {
+          tab.classList.toggle('active', tab.getAttribute('data-view') === viewName);
+        });
+
+        triggerBlowApart(function () {
+          document.querySelectorAll('.view').forEach(function (v) {
+            v.classList.toggle('active', v.id === 'view-' + viewName);
+          });
+          rebuildSceneForState();
+        });
+      }
+
+      document.querySelector('.nav-links').addEventListener('click', function (e) {
+        var tab = e.target.closest('.nav-link[data-view]');
+        if (tab) switchView(tab.getAttribute('data-view'));
+      });
+
+      document.getElementById('dot-rail').addEventListener('click', function (e) {
+        var dot = e.target.closest('.rail-dot');
+        if (dot) selectSpecies(dot.getAttribute('data-species'), true);
+      });
+
+      document.getElementById('quick-pills').addEventListener('click', function (e) {
+        var btn = e.target.closest('.pill-btn');
+        if (btn) selectSpecies(btn.getAttribute('data-species'), true);
+      });
+
+      document.getElementById('bouquet-mode-btn').addEventListener('click', function () {
+        state.bouquetMode = !state.bouquetMode;
+        this.textContent = state.bouquetMode ? 'Bouquet Mode: On' : 'Bouquet Mode: Off';
+        this.classList.toggle('active', state.bouquetMode);
+        triggerBlowApart(rebuildSceneForState);
+      });
+
+      document.getElementById('garden-burst-btn').addEventListener('click', function () {
+        state.gardenBurst = !state.gardenBurst;
+        this.textContent = state.gardenBurst ? 'Single View' : '3,000+ Petals';
+        triggerBlowApart(rebuildSceneForState);
+        showToast(state.gardenBurst ? 'Garden Burst: 3,000+ petals!' : 'Returned to flower view');
+      });
+
+      document.getElementById('sound-toggle').addEventListener('click', function () {
+        state.soundEnabled = !state.soundEnabled;
+        this.textContent = state.soundEnabled ? 'Sound on' : 'Sound off';
+        if (state.soundEnabled) playChime(4, 0.6);
+      });
+
+      document.getElementById('stem-list').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-pick-bouquet]');
+        if (!btn) return;
+        state.bouquetSpeciesId = btn.getAttribute('data-pick-bouquet');
+        state.activeSpeciesId = state.bouquetSpeciesId;
+        renderNavDotsAndPills();
+        updateEditorialText();
+        renderBouquetControls();
+        triggerBlowApart(rebuildSceneForState);
+      });
+
+      document.getElementById('ribbon-grid').addEventListener('click', function (e) {
+        var btn = e.target.closest('.ribbon-swatch');
+        if (!btn) return;
+        state.ribbonColor = btn.getAttribute('data-ribbon');
+        renderRibbonGrid();
+        rebuildSceneForState();
+        playChime(2, 0.4);
+      });
+
+      document.getElementById('card-to').addEventListener('input', function () {
+        document.getElementById('preview-to').textContent = 'To: ' + (this.value || 'Friend');
+      });
+      document.getElementById('card-msg').addEventListener('input', function () {
+        document.getElementById('preview-msg').textContent = this.value || '';
+      });
+      document.getElementById('card-from').addEventListener('input', function () {
+        document.getElementById('preview-from').textContent = '— ' + (this.value || 'SOUL Flower');
+      });
+
+      document.getElementById('scatter-bouquet-btn').addEventListener('click', function () {
+        triggerBlowApart(rebuildSceneForState);
+      });
+
+      document.getElementById('copy-note-btn').addEventListener('click', function () {
+        var text = document.getElementById('preview-to').textContent + '\n' +
+          document.getElementById('preview-msg').textContent + '\n' +
+          document.getElementById('preview-from').textContent + '\n' +
+          document.getElementById('preview-stems').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast('Note copied!'); });
+        }
+      });
+
+      document.getElementById('open-slider').addEventListener('input', function () {
+        state.manualOpen = parseFloat(this.value);
+        document.getElementById('open-val').textContent = state.manualOpen.toFixed(2);
+      });
+
+      document.getElementById('wind-slider').addEventListener('input', function () {
+        state.windStrength = parseFloat(this.value);
+        shaderUniforms.uWind.value = state.windStrength;
+        document.getElementById('wind-val').textContent = state.windStrength.toFixed(2);
+      });
+
+      document.getElementById('glow-slider').addEventListener('input', function () {
+        state.glowStrength = parseFloat(this.value);
+        shaderUniforms.uGlow.value = state.glowStrength;
+        document.getElementById('glow-val').textContent = state.glowStrength.toFixed(2);
+      });
+
+      document.getElementById('trigger-blow-btn').addEventListener('click', function () {
+        triggerBlowApart(null);
+      });
+
+      document.getElementById('copy-shader-btn').addEventListener('click', function () {
+        var full = '// VERTEX SHADER\n' + VERTEX_GLSL + '\n\n// FRAGMENT SHADER\n' + FRAGMENT_GLSL;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(full).then(function () { showToast('GLSL shaders copied!'); });
+        }
+      });
+
+      // Press & Hold to Close Petals
+      function startHold(e) {
+        if (e.target.closest('.interactive')) return;
+        state.holding = true;
+        document.getElementById('scroll-cue-text').textContent = 'Holding: Petals closing...';
+        playChime(0, 0.4);
+      }
+
+      function endHold() {
+        if (!state.holding) return;
+        state.holding = false;
+        document.getElementById('scroll-cue-text').textContent = 'Scroll to switch flowers • Press & hold to close';
+      }
+
+      window.addEventListener('pointerdown', startHold);
+      window.addEventListener('pointerup', endHold);
+      window.addEventListener('pointercancel', endHold);
+
+      // Fixed-Stage Wheel & Keyboard Flower Switching
+      var wheelLocked = false;
+      window.addEventListener('wheel', function (e) {
+        if (state.view !== 'showcase' || state.gardenBurst) return;
+        if (Math.abs(e.deltaY) < 12 || wheelLocked) return;
+        wheelLocked = true;
+        stepSpecies(e.deltaY > 0 ? 1 : -1);
+        setTimeout(function () { wheelLocked = false; }, 400);
+      }, { passive: true });
+
+      window.addEventListener('keydown', function (e) {
+        if (state.view !== 'showcase' || state.gardenBurst) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') stepSpecies(1);
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') stepSpecies(-1);
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================
+      // 7. Animation Loop & Init
+      // =========================================================
+      var clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        var dt = Math.min(clock.getDelta(), 0.05);
+        shaderUniforms.uTime.value += dt;
+
+        var targetHold = state.holding ? 1.0 : 0.0;
+        state.holdVal += (targetHold - state.holdVal) * 0.1;
+
+        state.scatter += (state.scatterTarget - state.scatter) * 0.14;
+        shaderUniforms.uScatter.value = state.scatter;
+
+        var baseOpen = state.manualOpen !== null ? state.manualOpen : state.openTarget;
+        var effectiveOpen = Math.max(0.02, baseOpen * (1.0 - state.holdVal * 0.92));
+        shaderUniforms.uOpen.value += (effectiveOpen - shaderUniforms.uOpen.value) * 0.12;
+
+        flowerGroup.rotation.y += dt * 0.14;
+
+        for (var i = 0; i < floatingPetals.length; i++) {
+          var fp = floatingPetals[i];
+          fp.mesh.position.y -= fp.speedY * dt;
+          fp.mesh.position.x += fp.speedX * dt;
+          fp.mesh.rotation.x += fp.rotSpeed * dt;
+          fp.mesh.rotation.y += fp.rotSpeed * 0.7 * dt;
+          if (fp.mesh.position.y < -3.0) {
+            fp.mesh.position.y = 3.2;
+            fp.mesh.position.x = (Math.random() - 0.5) * 9 - 0.5;
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      renderNavDotsAndPills();
+      updateEditorialText();
+      renderBouquetControls();
+      renderRibbonGrid();
+      document.getElementById('glsl-code-display').textContent =
+        '// VERTEX SHADER\n' + VERTEX_GLSL + '\n\n// FRAGMENT SHADER\n' + FRAGMENT_GLSL;
+      rebuildSceneForState();
+      animate();
+    })();
+  </script>
+</body>
+</html>
